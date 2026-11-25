@@ -1,0 +1,44 @@
+TS Overlay – by thomas673
+
+v1.6
+- Update notifications: TS Overlay tells you when a new version is out
+  and installs it in a few clicks (can be turned off in the tray menu)
+- Now open source on GitHub (GPL-3.0)
+- Clear message when Windows blocks the app (Smart App Control / company policy)
+
+v1.5
+- Watch channels: follow one or more other channels in a separate overlay block
+  (right-click the tray icon → Watch channels…)
+- See who is in those channels, and get a notice when someone joins or leaves
+- Channel picker shows the channels just like TeamSpeak, with search
+- Press Esc to lock the overlay after moving it
+- New size: Medium (between Normal and Large)
+
+v1.4
+- New setup: install, update or uninstall with one click
+- Updating closes and restarts TS Overlay automatically
+- Shows up in Windows Settings → Apps
+
+v1.3
+- Whispers from outside your channel now show up under "Whispering to you"
+
+v1.2
+- Poke notifications: see who poked you and the message, right in your overlay
+- Chat notifications: private, channel and server messages pop up for a few seconds
+- Both can be turned on/off in the tray menu
+- Everyone in your channel is shown (no more "+N more")
+
+v1.1
+- Fully in English
+- Same order as TeamSpeak (talk power, then name)
+- Smoother talking effect with a pulsing green ring
+- Whispers to you show up in purple
+- Ctrl+Shift+O to hide/show the overlay
+- Automatically hides when TeamSpeak isn't connected
+- New options: show myself, background, reset position
+- New icon
+
+v1.0
+- First release: see who's in your TeamSpeak 3 channel and who's talking
+- Mute/away icons, join/leave notifications
+- Click-through overlay, movable, size options, start with Windows
