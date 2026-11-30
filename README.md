@@ -12,7 +12,7 @@ A small, free overlay for **TeamSpeak 3** on Windows. See who is in your channel
 - **Watch channels**: follow other channels (for example Dispatch or Briefing) in a second block and see who joins or leaves
 - Mic off, sound off and away icons
 - Click-through, so it never gets in the way of your game
-- Move it anywhere, five sizes, light/normal/dark background
+- Move it anywhere, five sizes, transparent/light/normal/dark background
 - `Ctrl+Shift+O` to hide or show it
 - Tells you when there's a new version and updates in a few clicks
 
@@ -28,14 +28,14 @@ Requirements: Windows 10 or 11 and the TeamSpeak 3 client (3.x).
 
 ## How to use
 
-Right-click the headset icon in your system tray for all options.
+Right-click the headset icon in your system tray. **Settings…** has all options in one window.
 
 | | |
 |---|---|
 | Move the overlay | Double-click the tray icon, drag it, press `Esc` to lock |
 | Hide / show | `Ctrl+Shift+O` |
 | Follow other channels | Tray menu → **Watch channels…** |
-| Only show who's talking | Tray menu → **Only show who's talking** |
+| Size, background, notifications | Tray menu → **Settings…** |
 
 ## How it works
 

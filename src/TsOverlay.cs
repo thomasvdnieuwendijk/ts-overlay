@@ -28,8 +28,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Overlay that shows who is in your TeamSpeak 3 channel and who is talking.")]
 [assembly: AssemblyCompany("thomas673")]
 [assembly: AssemblyCopyright("© 2026 thomas673")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 
 namespace TsOverlay
 {
@@ -43,7 +43,22 @@ namespace TsOverlay
             try { SetProcessDPIAware(); } catch { }
             if (args.Length == 2 && args[0] == "--make-icon") { Art.SaveIcon(args[1]); return; }
             if (args.Length == 2 && args[0] == "--icon-preview") { Art.SavePreview(args[1]); return; }
-            if (args.Length == 2 && args[0] == "--demo") { RenderDemo(args[1]); return; }
+            if (args.Length >= 2 && args[0] == "--demo") { RenderDemo(args[1], args.Length > 2 ? int.Parse(args[2]) : 195); return; }
+            if (args.Length == 2 && args[0] == "--settings-test")
+            {
+                Application.EnableVisualStyles();
+                using (var dlg = new SettingsForm(null, new Settings()))
+                {
+                    dlg.Show();
+                    Application.DoEvents();
+                    using (var bmp = new Bitmap(dlg.Width, dlg.Height))
+                    {
+                        dlg.DrawToBitmap(bmp, new Rectangle(0, 0, dlg.Width, dlg.Height));
+                        bmp.Save(args[1], ImageFormat.Png);
+                    }
+                }
+                return;
+            }
             if (args.Length == 2 && args[0] == "--picker-test")
             {
                 var client = new TsClient();
@@ -105,9 +120,9 @@ namespace TsOverlay
 
         // Connects for a few seconds, renders the overlay to a PNG and writes the state next to it.
         // Renders the overlay and a watched channel with made-up people (for the README screenshots).
-        static void RenderDemo(string png)
+        static void RenderDemo(string png, int opacity)
         {
-            var cfg = new Settings();
+            var cfg = new Settings { Opacity = opacity };
             float dpi = Renderer.DpiScale(), pulse = 0.35f;
             var until = DateTime.Now.AddMinutes(1);
             var snap = new Snapshot { Channel = "Squad" };
@@ -913,7 +928,7 @@ namespace TsOverlay
                     }
                 }
                 if (s.Scale < 0.5f || s.Scale > 3f) s.Scale = 1f;
-                if (s.Opacity < 60 || s.Opacity > 255) s.Opacity = 195;
+                if (s.Opacity < 0 || s.Opacity > 255) s.Opacity = 195;
             }
             catch { }
             return s;
@@ -985,16 +1000,34 @@ namespace TsOverlay
                 (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
         }
 
+        // With a (nearly) transparent background, text gets a dark outline so it stays readable on any game.
+        static bool shadow;
+        static float shadowSize = 1f;
+
         static void Text(Graphics g, string s, Font f, Color c, RectangleF r, StringAlignment align)
         {
             using (var sf = new StringFormat(StringFormatFlags.NoWrap))
-            using (var b = new SolidBrush(c))
             {
                 sf.Trimming = StringTrimming.EllipsisCharacter;
                 sf.LineAlignment = StringAlignment.Center;
                 sf.Alignment = align;
-                g.DrawString(s, f, b, r, sf);
+                DrawShadowed(g, s, f, c, r, sf);
             }
+        }
+
+        static void DrawShadowed(Graphics g, string s, Font f, Color c, RectangleF r, StringFormat sf)
+        {
+            if (shadow)
+                using (var sb = new SolidBrush(Color.FromArgb((int)(c.A * 0.8f), 0, 0, 0)))
+                {
+                    float o = shadowSize;
+                    g.DrawString(s, f, sb, new RectangleF(r.X - o, r.Y, r.Width, r.Height), sf);
+                    g.DrawString(s, f, sb, new RectangleF(r.X + o, r.Y, r.Width, r.Height), sf);
+                    g.DrawString(s, f, sb, new RectangleF(r.X, r.Y - o, r.Width, r.Height), sf);
+                    g.DrawString(s, f, sb, new RectangleF(r.X, r.Y + o, r.Width, r.Height), sf);
+                    g.DrawString(s, f, sb, new RectangleF(r.X + o, r.Y + o, r.Width, r.Height), sf);
+                }
+            using (var b = new SolidBrush(c)) g.DrawString(s, f, b, r, sf);
         }
 
         static float Level(Dictionary<int, float> levels, Member m)
@@ -1106,10 +1139,9 @@ namespace TsOverlay
             if (m.Text.Length == 0) return;
             var tr = new RectangleF(x, y + th + 2 * s, r.Width - MsgPad * s * 2, r.Bottom - MsgPad * s - (y + th + 2 * s));
             using (var sf = new StringFormat())
-            using (var b = new SolidBrush(Fade(Color.FromArgb(225, 229, 236), a)))
             {
                 sf.Trimming = StringTrimming.EllipsisWord;
-                g.DrawString(m.Text, fSmall, b, tr, sf);
+                DrawShadowed(g, m.Text, fSmall, Fade(Color.FromArgb(225, 229, 236), a), tr, sf);
             }
         }
 
@@ -1123,14 +1155,20 @@ namespace TsOverlay
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 g.Clear(Color.Transparent);
 
+                // While moving it always gets some background, so there is something to grab.
+                int bg = moveMode ? Math.Max(cfg.Opacity, 160) : cfg.Opacity;
+                shadow = bg < 110;
+                shadowSize = Math.Max(1f, s);
                 using (var path = RoundRect(new RectangleF(0.5f, 0.5f, W - 1.5f, H - 1.5f), 10 * s))
                 {
-                    using (var b = new SolidBrush(Color.FromArgb(cfg.Opacity, 14, 15, 19))) g.FillPath(b, path);
-                    using (var pen = new Pen(moveMode ? Color.FromArgb(230, Accent) : Color.FromArgb(45, 255, 255, 255), moveMode ? 2 * s : 1))
-                    {
-                        if (moveMode) pen.DashStyle = DashStyle.Dash;
-                        g.DrawPath(pen, path);
-                    }
+                    if (bg > 0)
+                        using (var b = new SolidBrush(Color.FromArgb(bg, 14, 15, 19))) g.FillPath(b, path);
+                    if (moveMode || bg >= 60)
+                        using (var pen = new Pen(moveMode ? Color.FromArgb(230, Accent) : Color.FromArgb(45, 255, 255, 255), moveMode ? 2 * s : 1))
+                        {
+                            if (moveMode) pen.DashStyle = DashStyle.Dash;
+                            g.DrawPath(pen, path);
+                        }
                 }
 
                 float y = pad * 0.75f;
@@ -1419,7 +1457,8 @@ namespace TsOverlay
         int tick;
         NotifyIcon tray;
         System.Windows.Forms.Timer timer;
-        ToolStripMenuItem miMove, miHide, miOnly, miNotices, miSelf, miOffline, miStartup;
+        ToolStripMenuItem miMove, miHide;
+        SettingsForm settingsForm;
         WatchWindow watch;
         bool pickerOpen;
         ToolStripMenuItem miUpdate;
@@ -1428,8 +1467,6 @@ namespace TsOverlay
         ReleaseInfo available;
         string notifiedTag;
         bool balloonIsUpdate, updating;
-        readonly List<ToolStripMenuItem> sizeItems = new List<ToolStripMenuItem>();
-        readonly List<ToolStripMenuItem> opacityItems = new List<ToolStripMenuItem>();
 
         public OverlayForm()
         {
@@ -1499,6 +1536,7 @@ namespace TsOverlay
                     cfg.Watch = dlg.Chosen;
                     cfg.Save();
                     client.SetWatch(cfg.Watch);
+                    if (settingsForm != null && !settingsForm.IsDisposed) settingsForm.RefreshWatch();
                 }
             }
             finally { pickerOpen = false; }
@@ -1711,7 +1749,7 @@ namespace TsOverlay
             Redraw();
         }
 
-        void ResetPosition()
+        public void ResetPosition()
         {
             cfg.X = -1;
             cfg.Y = -1;
@@ -1799,55 +1837,13 @@ namespace TsOverlay
             }
         }
 
-        ToolStripMenuItem Toggle(string label, bool initial, Action<bool> apply)
-        {
-            ToolStripMenuItem item = null;
-            item = new ToolStripMenuItem(label, null, (s, e) =>
-            {
-                item.Checked = !item.Checked;
-                apply(item.Checked);
-                cfg.Save();
-                Redraw();
-            });
-            item.Checked = initial;
-            return item;
-        }
-
         void BuildTray()
         {
             var menu = new ContextMenuStrip();
             miMove = new ToolStripMenuItem("Move overlay", null, (s, e) => SetMoveMode(!moveMode));
             miHide = new ToolStripMenuItem("Hide overlay", null, (s, e) => ToggleHidden());
-
-            miOnly = Toggle("Only show who's talking", cfg.OnlyTalking, v => cfg.OnlyTalking = v);
-            miNotices = Toggle("Show when someone joins or leaves", cfg.Notices, v => cfg.Notices = v);
-            miSelf = Toggle("Show myself", cfg.ShowSelf, v => cfg.ShowSelf = v);
-            miOffline = Toggle("Hide when not connected", cfg.HideOffline, v => cfg.HideOffline = v);
-            var miPoke = Toggle("Poke notifications", cfg.PokeAlerts, v =>
-            {
-                cfg.PokeAlerts = v;
-                if (!v) messages.RemoveAll(m => m.Kind == MessageItem.Poke);
-            });
-            var miChat = Toggle("Chat notifications", cfg.ChatAlerts, v =>
-            {
-                cfg.ChatAlerts = v;
-                if (!v) messages.RemoveAll(m => m.Kind != MessageItem.Poke);
-            });
-
-            var miSize = new ToolStripMenuItem("Size");
-            AddChoice(miSize, sizeItems, "Small", Math.Abs(cfg.Scale - 0.85f) < 0.01f, () => cfg.Scale = 0.85f);
-            AddChoice(miSize, sizeItems, "Normal", Math.Abs(cfg.Scale - 1f) < 0.01f, () => cfg.Scale = 1f);
-            AddChoice(miSize, sizeItems, "Medium", Math.Abs(cfg.Scale - 1.12f) < 0.01f, () => cfg.Scale = 1.12f);
-            AddChoice(miSize, sizeItems, "Large", Math.Abs(cfg.Scale - 1.25f) < 0.01f, () => cfg.Scale = 1.25f);
-            AddChoice(miSize, sizeItems, "Extra large", Math.Abs(cfg.Scale - 1.5f) < 0.01f, () => cfg.Scale = 1.5f);
-
-            var miOpacity = new ToolStripMenuItem("Background");
-            AddChoice(miOpacity, opacityItems, "Light", cfg.Opacity == 120, () => cfg.Opacity = 120);
-            AddChoice(miOpacity, opacityItems, "Normal", cfg.Opacity == 195, () => cfg.Opacity = 195);
-            AddChoice(miOpacity, opacityItems, "Dark", cfg.Opacity == 240, () => cfg.Opacity = 240);
-
-            miStartup = new ToolStripMenuItem("Start with Windows", null, (s, e) => ToggleStartup());
-            miStartup.Checked = IsStartup();
+            var miSettings = new ToolStripMenuItem("Settings…", null, (s, e) => ShowSettings());
+            miSettings.Font = new Font(miSettings.Font, FontStyle.Bold);
 
             var title = new ToolStripMenuItem("TS Overlay by thomas673") { Enabled = false };
 
@@ -1858,31 +1854,11 @@ namespace TsOverlay
             menu.Items.Add(updateSep);
             menu.Items.Add(miUpdate);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(miSettings);
             menu.Items.Add(miMove);
             menu.Items.Add(miHide);
-            menu.Items.Add(new ToolStripMenuItem("Watch channels…", null, (s, e) =>
-            {
-                if (snap.Status != null)
-                    MessageBox.Show("Connect to a TeamSpeak server first.", "TS Overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                else
-                    client.RequestChannels();
-            }));
+            menu.Items.Add(new ToolStripMenuItem("Watch channels…", null, (s, e) => PickWatchChannels()));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(miPoke);
-            menu.Items.Add(miChat);
-            menu.Items.Add(miOnly);
-            menu.Items.Add(miNotices);
-            menu.Items.Add(miSelf);
-            menu.Items.Add(miOffline);
-            menu.Items.Add(miSize);
-            menu.Items.Add(miOpacity);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("Reset position", null, (s, e) => ResetPosition()));
-            menu.Items.Add(miStartup);
-            var miAuto = Toggle("Check for updates automatically", cfg.CheckUpdates, v => cfg.CheckUpdates = v);
-            menu.Items.Add(miAuto);
-            menu.Items.Add(new ToolStripMenuItem("Check for updates now", null, (s, e) => CheckForUpdate(true)));
-            menu.Items.Add(new ToolStripMenuItem("About", null, (s, e) => ShowAbout()));
             menu.Items.Add(new ToolStripMenuItem("Exit", null, (s, e) => Close()));
 
             tray = new NotifyIcon
@@ -1897,23 +1873,41 @@ namespace TsOverlay
             tray.BalloonTipClosed += (s, e) => balloonIsUpdate = false;
         }
 
-        void AddChoice(ToolStripMenuItem parent, List<ToolStripMenuItem> group, string label, bool isChecked, Action apply)
+        public void ShowSettings()
         {
-            var item = new ToolStripMenuItem(label);
-            item.Checked = isChecked;
-            item.Click += (s, e) =>
+            if (settingsForm != null && !settingsForm.IsDisposed)
             {
-                apply();
-                cfg.Save();
-                foreach (var i in group) i.Checked = i == item;
-                Redraw();
-            };
-            group.Add(item);
-            parent.DropDownItems.Add(item);
+                settingsForm.Activate();
+                return;
+            }
+            settingsForm = new SettingsForm(this, cfg);
+            settingsForm.FormClosed += (s, e) => settingsForm = null;
+            settingsForm.Show();
         }
 
+        // Called by the settings window after every change.
+        public void ApplySettings()
+        {
+            if (!cfg.PokeAlerts) messages.RemoveAll(m => m.Kind == MessageItem.Poke);
+            if (!cfg.ChatAlerts) messages.RemoveAll(m => m.Kind != MessageItem.Poke);
+            cfg.Save();
+            Redraw();
+        }
+
+        public int WatchCount { get { return cfg.Watch.Count; } }
+
+        public void PickWatchChannels()
+        {
+            if (snap.Status != null)
+                MessageBox.Show("Connect to a TeamSpeak server first.", "TS Overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else
+                client.RequestChannels();
+        }
+
+        public void ToggleMove() { SetMoveMode(!moveMode); }
+
         // Runs the GitHub check on a background thread; manual checks also report "up to date" and errors.
-        void CheckForUpdate(bool manual)
+        public void CheckForUpdate(bool manual)
         {
             var t = new Thread(() =>
             {
@@ -1989,7 +1983,7 @@ namespace TsOverlay
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
         }
 
-        static void ShowAbout()
+        public static void ShowAbout()
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
             MessageBox.Show(
@@ -2001,21 +1995,20 @@ namespace TsOverlay
                 "About TS Overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        static bool IsStartup()
+        public static bool IsStartup()
         {
             using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
                 return k != null && k.GetValue(RunName) != null;
         }
 
-        void ToggleStartup()
+        public static void SetStartup(bool on)
         {
             using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
             {
                 if (k == null) return;
-                if (IsStartup()) k.DeleteValue(RunName, false);
+                if (!on) k.DeleteValue(RunName, false);
                 else k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
             }
-            miStartup.Checked = IsStartup();
         }
     }
 
@@ -2280,6 +2273,176 @@ namespace TsOverlay
                 TextRenderer.DrawText(g, c.Clients.ToString(), list.Font,
                     new Rectangle(r.Right - countW - (int)(8 * scale), r.Y, countW, r.Height),
                     Color.FromArgb(120, 125, 135), flags | TextFormatFlags.Right);
+        }
+    }
+
+    // ---------------------------------------------------------------- settings window
+
+    // All options in one place, so the tray menu only has the things you use while gaming.
+    // Every change applies right away; there is no Save button.
+    class SettingsForm : Form
+    {
+        static readonly float[] Sizes = { 0.85f, 1f, 1.12f, 1.25f, 1.5f };
+        static readonly string[] SizeNames = { "Small", "Normal", "Medium", "Large", "Extra large" };
+        static readonly int[] Backgrounds = { 0, 120, 195, 240 };
+        static readonly string[] BackgroundNames = { "Transparent", "Light", "Normal", "Dark" };
+
+        readonly OverlayForm owner;
+        readonly Settings cfg;
+        readonly Label watchLabel;
+        bool loading = true;
+        int y = 8;
+
+        public SettingsForm(OverlayForm owner, Settings cfg)
+        {
+            this.owner = owner;
+            this.cfg = cfg;
+
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = "TS Overlay settings";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            Font = new Font("Segoe UI", 9.75f);
+            BackColor = Color.White;
+            Icon = Art.MakeIcon(32);
+
+            Section("Overlay");
+            Choice("Size", SizeNames, Nearest(Sizes, cfg.Scale), i => cfg.Scale = Sizes[i]);
+            Choice("Background", BackgroundNames, Nearest(Backgrounds, cfg.Opacity), i => cfg.Opacity = Backgrounds[i]);
+            Check("Only show who's talking", cfg.OnlyTalking, v => cfg.OnlyTalking = v);
+            Check("Show myself", cfg.ShowSelf, v => cfg.ShowSelf = v);
+            Check("Hide when TeamSpeak isn't connected", cfg.HideOffline, v => cfg.HideOffline = v);
+
+            Section("Notifications");
+            Check("Poke notifications", cfg.PokeAlerts, v => cfg.PokeAlerts = v);
+            Check("Chat notifications", cfg.ChatAlerts, v => cfg.ChatAlerts = v);
+            Check("Show when someone joins or leaves", cfg.Notices, v => cfg.Notices = v);
+
+            Section("Watch channels");
+            watchLabel = new Label { Location = new Point(20, y + 6), AutoSize = true, ForeColor = Color.FromArgb(70, 75, 85) };
+            var btnWatch = Btn("Choose channels…", new Point(244, y), 156);
+            btnWatch.Click += (s, e) => { if (owner != null) owner.PickWatchChannels(); };
+            Controls.Add(watchLabel);
+            y += 38;
+
+            Section("General");
+            Check("Start with Windows", OverlayForm.IsStartup(), v => OverlayForm.SetStartup(v));
+            var auto = Check("Check for updates automatically", cfg.CheckUpdates, v => cfg.CheckUpdates = v);
+            var checkNow = new LinkLabel { Text = "Check now", AutoSize = true, Location = new Point(300, auto.Top + 4) };
+            checkNow.LinkClicked += (s, e) => { if (owner != null) owner.CheckForUpdate(true); };
+            Controls.Add(checkNow);
+
+            // Bottom bar.
+            y += 10;
+            var line = new Label { Location = new Point(0, y), Size = new Size(420, 1), BackColor = Color.FromArgb(228, 230, 235) };
+            Controls.Add(line);
+            y += 14;
+            var btnMove = Btn("Move overlay", new Point(20, y), 118);
+            btnMove.Click += (s, e) => { if (owner != null) owner.ToggleMove(); Close(); };
+            var btnReset = Btn("Reset position", new Point(146, y), 118);
+            btnReset.Click += (s, e) => { if (owner != null) owner.ResetPosition(); };
+            var btnClose = new Button
+            {
+                Text = "Close", Location = new Point(310, y), Size = new Size(90, 32),
+                BackColor = Color.FromArgb(46, 120, 230), ForeColor = Color.White, FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI Semibold", 9.75f), DialogResult = DialogResult.Cancel,
+            };
+            btnClose.FlatAppearance.BorderSize = 0;
+            btnClose.Click += (s, e) => Close();
+            Controls.Add(btnClose);
+            CancelButton = btnClose;
+            y += 44;
+
+            var about = new LinkLabel { Text = "About TS Overlay", AutoSize = true, Location = new Point(20, y) };
+            about.LinkClicked += (s, e) => OverlayForm.ShowAbout();
+            var credit = new Label
+            {
+                Text = "by thomas673", AutoSize = false, TextAlign = ContentAlignment.TopRight,
+                Location = new Point(250, y), Size = new Size(150, 20), ForeColor = Color.FromArgb(140, 145, 155),
+            };
+            Controls.Add(about);
+            Controls.Add(credit);
+            y += 30;
+
+            ClientSize = new Size(420, y);
+            RefreshWatch();
+            loading = false;
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Activate();
+        }
+
+        public void RefreshWatch()
+        {
+            int n = owner != null ? owner.WatchCount : cfg.Watch.Count;
+            watchLabel.Text = n == 0 ? "No channels followed" : n == 1 ? "Following 1 channel" : "Following " + n + " channels";
+        }
+
+        void Changed()
+        {
+            if (loading) return;
+            if (owner != null) owner.ApplySettings();
+            else cfg.Save();
+        }
+
+        void Section(string title)
+        {
+            if (y > 8) y += 8;
+            Controls.Add(new Label
+            {
+                Text = title, Location = new Point(16, y), AutoSize = true,
+                Font = new Font("Segoe UI Semibold", 10.5f), ForeColor = Color.FromArgb(30, 34, 42),
+            });
+            y += 30;
+        }
+
+        CheckBox Check(string label, bool value, Action<bool> apply)
+        {
+            var cb = new CheckBox { Text = label, Checked = value, Location = new Point(22, y), AutoSize = true };
+            cb.CheckedChanged += (s, e) => { apply(cb.Checked); Changed(); };
+            Controls.Add(cb);
+            y += 28;
+            return cb;
+        }
+
+        void Choice(string label, string[] options, int selected, Action<int> apply)
+        {
+            Controls.Add(new Label { Text = label, Location = new Point(20, y + 4), AutoSize = true });
+            var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(244, y), Width = 156 };
+            combo.Items.AddRange(options);
+            combo.SelectedIndex = selected;
+            combo.SelectedIndexChanged += (s, e) => { apply(combo.SelectedIndex); Changed(); };
+            Controls.Add(combo);
+            y += 34;
+        }
+
+        Button Btn(string text, Point at, int width)
+        {
+            var b = new Button { Text = text, Location = at, Size = new Size(width, 32), UseVisualStyleBackColor = true };
+            Controls.Add(b);
+            return b;
+        }
+
+        static int Nearest(float[] values, float v)
+        {
+            int best = 0;
+            for (int i = 1; i < values.Length; i++)
+                if (Math.Abs(values[i] - v) < Math.Abs(values[best] - v)) best = i;
+            return best;
+        }
+
+        static int Nearest(int[] values, int v)
+        {
+            int best = 0;
+            for (int i = 1; i < values.Length; i++)
+                if (Math.Abs(values[i] - v) < Math.Abs(values[best] - v)) best = i;
+            return best;
         }
     }
 

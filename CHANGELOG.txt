@@ -1,5 +1,10 @@
 TS Overlay – by thomas673
 
+v1.7
+- New settings window: all options in one place (tray menu → Settings…)
+- Shorter tray menu with only the things you use while gaming
+- New background option: Transparent, with outlined text so it stays readable
+
 v1.6
 - Update notifications: TS Overlay tells you when a new version is out
   and installs it in a few clicks (can be turned off in the tray menu)
