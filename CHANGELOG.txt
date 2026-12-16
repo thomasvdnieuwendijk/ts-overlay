@@ -1,5 +1,10 @@
 TS Overlay – by thomas673
 
+v1.7.1
+- Fix "Not connected to a server" while you are connected: the overlay now
+  finds your connected server tab by itself and keeps checking until it does
+- Clearer message when channels can't be loaded (shows the real reason)
+
 v1.7
 - New settings window: all options in one place (tray menu → Settings…)
 - Shorter tray menu with only the things you use while gaming

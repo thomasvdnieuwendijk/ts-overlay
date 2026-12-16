@@ -28,8 +28,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Overlay that shows who is in your TeamSpeak 3 channel and who is talking.")]
 [assembly: AssemblyCompany("thomas673")]
 [assembly: AssemblyCopyright("© 2026 thomas673")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.7.1.0")]
+[assembly: AssemblyFileVersion("1.7.1.0")]
 
 namespace TsOverlay
 {
@@ -422,6 +422,8 @@ namespace TsOverlay
                 }
                 string line = ReadLine(200);
                 if (line != null && line.StartsWith("notify")) HandleEvent(line);
+                // Not connected yet: check again every few seconds in case an event was missed.
+                if (status != null && (DateTime.Now - lastRefresh).TotalSeconds > 3) dirty = true;
                 if (dirty && (DateTime.Now - lastRefresh).TotalMilliseconds > 150)
                 {
                     dirty = false;
@@ -569,6 +571,19 @@ namespace TsOverlay
             }
         }
 
+        int FindConnectedHandler()
+        {
+            var r = Exec("serverconnectionhandlerlist");
+            if (r.Error != 0) return 0;
+            foreach (var e in ParseList(r.First))
+            {
+                int id = ToInt(Get(e, "schandlerid"));
+                if (id <= 0 || id == handler) continue;
+                if (Exec("use schandlerid=" + id).Error == 0 && Exec("whoami").Error == 0) return id;
+            }
+            return 0;
+        }
+
         void Refresh()
         {
             int h = ToInt(Get(ParseParams(Exec("currentschandlerid").First), "schandlerid"));
@@ -576,6 +591,17 @@ namespace TsOverlay
             Exec("use schandlerid=" + handler);
 
             var r = Exec("whoami");
+            if (r.Error != 0)
+            {
+                // The selected tab isn't connected: fall back to a tab that is.
+                int alt = FindConnectedHandler();
+                if (alt > 0)
+                {
+                    handler = alt;
+                    Exec("use schandlerid=" + handler);
+                    r = Exec("whoami");
+                }
+            }
             if (r.Error != 0)
             {
                 members.Clear();
@@ -1524,7 +1550,7 @@ namespace TsOverlay
             if (pickerOpen) return;
             if (channels.Count == 0)
             {
-                MessageBox.Show("Connect to a TeamSpeak server first.", "TS Overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Can't load channels: " + (snap.Status ?? "no channels found"), "TS Overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             pickerOpen = true;
@@ -1899,7 +1925,7 @@ namespace TsOverlay
         public void PickWatchChannels()
         {
             if (snap.Status != null)
-                MessageBox.Show("Connect to a TeamSpeak server first.", "TS Overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Can't load channels: " + snap.Status, "TS Overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 client.RequestChannels();
         }
